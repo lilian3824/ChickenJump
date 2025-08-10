@@ -1,0 +1,502 @@
+
+
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#111" />
+<title>Poule Jump Ultra</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#e9edf3;overflow:hidden}
+
+/* Affiche / cadre */
+.poster{
+  position:relative;width:min(92vw,520px);aspect-ratio:9/16;margin:2vh auto;
+  border-radius:18px;background:#fff;box-shadow:0 30px 60px rgba(0,0,0,.25), inset 0 0 0 10px #111;
+  overflow:hidden;display:flex;flex-direction:column;
+}
+.poster-header{position:relative;z-index:3;text-align:center;padding:.6rem 1rem .5rem;
+  background:linear-gradient(180deg,#111,#222);color:#f6f7fb;font-weight:800;letter-spacing:.06em;
+  font-size:clamp(.9rem,2.2vw,1.1rem);text-shadow:0 2px 0 #000;border-bottom:6px solid #c5a15e}
+
+/* Fond fixe (monde) */
+.bg-fixed{position:fixed;inset:0;background:
+  radial-gradient(600px 200px at 50% 95%, rgba(255,255,255,.35), transparent 70%),
+  linear-gradient(180deg,#9dd1ff 0%,#bfe4ff 40%,#eaf6ff 100%);z-index:0;pointer-events:none}
+.bg-fixed::before{content:"";position:absolute;inset:0;background:
+  radial-gradient(closest-side at 20% 80%,#98d48a 0 70%,transparent 71%),
+  radial-gradient(closest-side at 80% 82%,#8fcf82 0 70%,transparent 71%),
+  radial-gradient(closest-side at 50% 86%,#7fc972 0 70%,transparent 71%),
+  radial-gradient(80px 40px at 20% 20%,#ffffffcc 0 60%,transparent 61%),
+  radial-gradient(120px 60px at 60% 15%,#ffffffcc 0 60%,transparent 61%),
+  radial-gradient(90px 45px at 80% 25%,#ffffffd0 0 60%,transparent 61%);
+  background-repeat:no-repeat;filter:blur(.3px);opacity:.85}
+
+/* Zone de jeu */
+#game-wrap{position:relative;z-index:2;flex:1;display:grid;place-items:center}
+#game{width:100%;height:100%;display:block}
+
+/* HUD */
+#hud{position:absolute;top:.6rem;left:.6rem;right:.6rem;display:flex;align-items:center;gap:.4rem;justify-content:space-between;pointer-events:none}
+#hud .ui-btn.small{pointer-events:auto}
+.score,.best{background:rgba(255,255,255,.7);padding:.25rem .5rem;border-radius:8px;font-weight:700;font-size:.9rem;box-shadow:0 2px 6px rgba(0,0,0,.08)}
+
+/* Contrôles tactiles (réglables) */
+.controls{
+  position:absolute;
+  bottom: var(--controls-offset, max(3rem, calc(env(safe-area-inset-bottom) + 3rem)));
+  left:0; right:0; z-index:3;
+  display:grid;grid-template-columns:1fr 1fr;gap:.6rem;padding:0 .6rem
+}
+.ui-btn{-webkit-tap-highlight-color:transparent;user-select:none;border:none;border-radius:14px;font-size:clamp(1.2rem,5vw,1.6rem);
+  padding:.9rem 1.2rem;background:linear-gradient(180deg,#fff,#e9eef7);box-shadow:0 8px 16px rgba(0,0,0,.15), inset 0 -4px 0 #cfd7e7;font-weight:900}
+.ui-btn:active{transform:translateY(2px);box-shadow:0 6px 12px rgba(0,0,0,.15), inset 0 -2px 0 #cfd7e7}
+.ui-btn.small{font-size:.9rem;padding:.4rem .7rem;border-radius:10px}
+
+/* Blocage paysage */
+#landscape-block{position:fixed;inset:0;display:none;place-items:center;background:#111;color:#fff;font-weight:800;font-size:clamp(1rem,4vw,1.6rem);z-index:9999}
+@media (orientation:landscape){.poster{filter:blur(3px) grayscale(.5);pointer-events:none}#landscape-block{display:grid}}
+
+/* Overlay pause / réglages */
+.overlay{ position:absolute; inset:0; display:grid; place-items:center; background:rgba(0,0,0,.45); z-index:50; }
+.overlay.hidden{ display:none; }
+.panel{width:min(86%,420px);background:#fff;border-radius:16px;padding:1rem;box-shadow:0 20px 50px rgba(0,0,0,.25);}
+.panel h2{margin-bottom:.6rem;font-size:1.1rem;}
+.row{display:flex;align-items:center;justify-content:space-between;margin:.6rem 0;gap:1rem;}
+.switch{display:flex;align-items:center;gap:.6rem;font-weight:600;}
+.actions{display:flex;justify-content:flex-end;margin-top:.8rem;}
+</style>
+</head>
+<body>
+  <div class="poster">
+    <div class="poster-header"><span>POULE JUMP ULTRA</span></div>
+    <div class="bg-fixed" aria-hidden="true"></div>
+
+    <div id="game-wrap">
+      <canvas id="game"></canvas>
+
+      <div id="hud">
+        <div class="score">Score: <span id="score">0</span></div>
+        <div class="best">Meilleur: <span id="best">0</span></div>
+        <div style="display:flex;gap:.4rem">
+          <button id="btnRestart" class="ui-btn small" type="button">Rejouer</button>
+          <button id="btnPause" class="ui-btn small" type="button">⏸</button>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="btnLeft" class="ui-btn" type="button" aria-label="Gauche">◀</button>
+        <button id="btnRight" class="ui-btn" type="button" aria-label="Droite">▶</button>
+      </div>
+    </div>
+
+    <!-- Menu pause / réglages -->
+    <div id="menuOverlay" class="overlay hidden" role="dialog" aria-modal="true">
+      <div class="panel">
+        <h2>Pause</h2>
+        <div class="row">
+          <label class="switch">
+            <input type="checkbox" id="toggleSound" checked>
+            <span>Sons</span>
+          </label>
+        </div>
+        <div class="row">
+          <label for="ctrlPos">Hauteur des boutons</label>
+          <select id="ctrlPos">
+            <option value="low">Bas</option>
+            <option value="mid">Milieu</option>
+            <option value="high">Haut</option>
+          </select>
+        </div>
+        <div class="actions">
+          <button id="btnResume" class="ui-btn small">Reprendre</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="landscape-block">Tourne ton téléphone 📱</div>
+
+<script>
+/* ============================ */
+/*        POULE JUMP ULTRA      */
+/*  (tout-en-un, prêt à jouer)  */
+/* ============================ */
+
+/* ===== Utils & Canvas ===== */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+function resize(){
+  canvas.width = canvas.offsetWidth;
+  canvas.height = canvas.offsetHeight;
+}
+addEventListener('resize', resize, {passive:true}); resize();
+
+const scoreEl = document.getElementById('score');
+const bestEl  = document.getElementById('best');
+const btnLeft = document.getElementById('btnLeft');
+const btnRight= document.getElementById('btnRight');
+const btnRestart=document.getElementById('btnRestart');
+const btnPause = document.getElementById('btnPause');
+const btnResume= document.getElementById('btnResume');
+const menu     = document.getElementById('menuOverlay');
+const toggleSound = document.getElementById('toggleSound');
+const ctrlPos  = document.getElementById('ctrlPos');
+
+/* ===== Audio light ===== */
+let soundOn = JSON.parse(localStorage.getItem('pj_sound') ?? 'true');
+toggleSound.checked = soundOn;
+toggleSound.addEventListener('change', ()=>{
+  soundOn = toggleSound.checked;
+  localStorage.setItem('pj_sound', JSON.stringify(soundOn));
+});
+let audioCtx=null;
+function ping(freq=440, dur=0.07, vol=0.03){
+  if(!soundOn) return;
+  try{
+    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.frequency.value=freq; o.type='sine';
+    g.gain.value=vol;
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime+dur);
+  }catch(e){}
+}
+
+/* ===== Controls height setting ===== */
+const savedPos = localStorage.getItem('pj_ctrl_pos') || 'low';
+ctrlPos.value = savedPos;
+applyCtrlPos(savedPos);
+ctrlPos.addEventListener('change', ()=>{
+  localStorage.setItem('pj_ctrl_pos', ctrlPos.value);
+  applyCtrlPos(ctrlPos.value);
+});
+function applyCtrlPos(val){
+  const root = document.querySelector('.poster');
+  if(val==='low')  root.style.setProperty('--controls-offset','max(3rem, calc(env(safe-area-inset-bottom) + 3rem))');
+  if(val==='mid')  root.style.setProperty('--controls-offset','calc(6.5rem + env(safe-area-inset-bottom))');
+  if(val==='high') root.style.setProperty('--controls-offset','calc(9.5rem + env(safe-area-inset-bottom))');
+}
+
+/* ===== Game state ===== */
+let running=true, paused=false, last=performance.now();
+let score=0, best=+localStorage.getItem('pj_best')||0; bestEl.textContent=best;
+const G=0.25, JUMP=-8;
+const FEATHER_MULT=1.9, ROCKET_MULT=2.6, BOOST_MS=1500;
+
+const state = { altitude:0 };
+const player = { x:0,y:0,w:44,h:44,vx:0,vy:0,boostMs:0,boostMult:1, wing:0, blinkT:0, eyeClosed:false };
+const platforms=[], items=[], monsters=[];
+
+/* ===== Helpers ===== */
+const rand=(a,b)=>Math.random()*(b-a)+a;
+const intersects=(a,b)=>a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y;
+
+/* ===== Init ===== */
+function reset(){
+  running=true; paused=false; menu.classList.add('hidden');
+  score=0; state.altitude=0; scoreEl.textContent='0';
+  player.x = canvas.width/2 - player.w/2;
+  player.y = canvas.height*0.45; player.vx=0; player.vy=-10;
+  player.boostMs=0; player.boostMult=1; player.wing=0; player.blinkT=rand(1200,2200); player.eyeClosed=false;
+
+  platforms.length=0; items.length=0; monsters.length=0;
+  let y = canvas.height-40;
+  while(y>-2200){
+    const p = makePlatform(y);
+    platforms.push(p);
+    if(Math.random()<0.12) items.push(Math.random()<0.25? makeRocket(p) : makeFeather(p));
+    if(Math.random()<monsterRate()) monsters.push(makeMonster(p.y-30));
+    y -= gapForAltitude();
+  }
+  last = performance.now();
+  requestAnimationFrame(loop);
+}
+btnRestart.addEventListener('click', reset);
+
+/* ===== Difficulty curves ===== */
+function gapForAltitude(){
+  const t = Math.min(1, state.altitude/2000); // 0..1
+  const baseMin=70, baseMax=120, add=40*t;
+  return rand(baseMin+add, baseMax+add);
+}
+function monsterRate(){ // proba apparitions
+  const t = Math.min(1, state.altitude/2000);
+  return Math.min(0.04 + 0.20*t, 0.28);
+}
+
+/* ===== Entities ===== */
+function makePlatform(y){
+  const W=canvas.width;
+  const w = rand(70,140), x = rand(10, W-w-10);
+  const t = Math.min(1, state.altitude/2000);
+  const pBreak=Math.min(0.10+t*0.25,0.45), pMobile=Math.min(0.08+t*0.20,0.35), pTramp=Math.min(0.06+t*0.18,0.30);
+  let r=Math.random(), type='normal';
+  if(r<pTramp) type='trampoline';
+  else if(r<pTramp+pMobile) type='mobile';
+  else if(r<pTramp+pMobile+pBreak) type='break';
+  return {x,y,w,h:14,type,alive:true,vx:(type==='mobile'? rand(0.8,1.6)*(Math.random()<0.5?-1:1):0)};
+}
+function makeFeather(p){ return {type:'feather',x:p.x+p.w*0.5-10,y:p.y-26,w:20,h:20}; }
+function makeRocket(p){ return {type:'rocket', x:p.x+p.w*0.5-10, y:p.y-28, w:20, h:24}; }
+function makeMonster(y){ return {x:rand(0,canvas.width-38), y, w:38, h:26, vx:rand(0.9,1.6)*(Math.random()<0.5?-1:1)}; }
+
+/* ===== Input ===== */
+let left=false,right=false;
+function bindHold(btn,setter){
+  const down=e=>{e.preventDefault();setter(true);};
+  const up  =e=>{e.preventDefault();setter(false);};
+  btn.addEventListener('touchstart',down,{passive:false});
+  btn.addEventListener('touchend',up,{passive:false});
+  btn.addEventListener('touchcancel',up,{passive:false});
+  btn.addEventListener('mousedown',down);
+  btn.addEventListener('mouseup',up);
+  btn.addEventListener('mouseleave',()=>setter(false));
+}
+bindHold(btnLeft, v=>left=v);
+bindHold(btnRight,v=>right=v);
+addEventListener('keydown',e=>{ if(e.key==='ArrowLeft'||e.key==='a') left=true; if(e.key==='ArrowRight'||e.key==='d') right=true; });
+addEventListener('keyup',e=>{ if(e.key==='ArrowLeft'||e.key==='a') left=false; if(e.key==='ArrowRight'||e.key==='d') right=false; });
+['touchstart','touchmove'].forEach(ev=>{
+  document.querySelector('.controls').addEventListener(ev, e=>e.preventDefault(), {passive:false});
+});
+btnPause.addEventListener('click', ()=>setPaused(true));
+btnResume.addEventListener('click', ()=>setPaused(false));
+function setPaused(v){ paused=v; menu.classList.toggle('hidden', !v); if(!v){ last=performance.now(); requestAnimationFrame(loop);} }
+
+/* ===== Update ===== */
+function update(dt){
+  const W=canvas.width, H=canvas.height;
+
+  // Move
+  if(left)  player.vx -= 0.7;
+  if(right) player.vx += 0.7;
+  player.vx *= 0.95;
+  player.x += player.vx;
+  if(player.x<-player.w) player.x=W;
+  if(player.x>W) player.x=-player.w;
+
+  // Gravity + boost
+  let g=G;
+  if(player.boostMs>0){ g*=0.6; player.boostMs-=dt; if(player.boostMs<=0) player.boostMult=1; }
+  player.vy += g;
+
+  // Vertical + platforms collision
+  const prevY=player.y;
+  player.y += player.vy;
+
+  if(player.vy>0){
+    for(const p of platforms){
+      if(!p.alive) continue;
+      if(prevY + player.h <= p.y &&
+         player.y + player.h >= p.y &&
+         player.x + player.w > p.x &&
+         player.x < p.x + p.w){
+        player.y = p.y - player.h;
+        let mult = player.boostMult;
+        if(p.type==='trampoline'){ mult *= 1.8; ping(880,0.08,0.03); }
+        player.vy = JUMP * mult;
+        if(p.type==='break'){ p.alive=false; }
+      }
+    }
+  }
+
+  // Mobile platforms motion
+  for(const p of platforms){
+    if(p.type==='mobile'){
+      p.x += p.vx;
+      if(p.x<8 || p.x+p.w>W-8) p.vx*=-1;
+    }
+  }
+
+  // Camera keep high
+  const targetY=H*0.30;
+  const dy=targetY - player.y;
+  if(dy>0){
+    for(const p of platforms) p.y+=dy;
+    for(const it of items) it.y+=dy;
+    for(const m of monsters) m.y+=dy;
+    player.y+=dy;
+
+    state.altitude += dy;
+    const s = Math.max(score, Math.floor(state.altitude*0.25));
+    if(s!==score){ score=s; scoreEl.textContent=score; if(score>best){ best=score; bestEl.textContent=best; localStorage.setItem('pj_best',best);} }
+  }
+
+  // Items pickup
+  for(let i=items.length-1;i>=0;i--){
+    const it=items[i];
+    if(intersects(player, it)){
+      if(it.type==='feather'){ player.boostMs=BOOST_MS; player.boostMult=FEATHER_MULT; ping(740,0.06,0.03); }
+      if(it.type==='rocket'){  player.boostMs=BOOST_MS; player.boostMult=ROCKET_MULT; ping(520,0.12,0.035); }
+      items.splice(i,1);
+    }
+  }
+
+  // Monsters
+  for(let i=monsters.length-1;i>=0;i--){
+    const m=monsters[i];
+    m.x += m.vx;
+    if(m.x<0 || m.x+m.w>W) m.vx*=-1;
+    if(intersects(player,m)){ running=false; }
+    if(m.y>H+100) monsters.splice(i,1);
+  }
+
+  // Recycle platforms/items
+  for(let i=platforms.length-1;i>=0;i--){
+    const p=platforms[i];
+    if(p.y>H+60 || !p.alive){
+      const topY=Math.min(...platforms.map(pp=>pp.y));
+      const np=makePlatform(topY - gapForAltitude());
+      platforms[i]=np;
+      if(Math.random()<0.18) items.push(Math.random()<0.35? makeRocket(np) : makeFeather(np));
+      if(Math.random()<monsterRate()) monsters.push(makeMonster(np.y - 40));
+    }
+  }
+
+  // Game over if fall
+  if(player.y>H+80){ running=false; }
+}
+
+/* ===== Render ===== */
+function drawRoundRect(x,y,w,h,r){
+  const rr=Math.min(r,w/2,h/2);
+  ctx.beginPath();
+  ctx.moveTo(x+rr,y);
+  ctx.arcTo(x+w,y,x+w,y+h,rr);
+  ctx.arcTo(x+w,y+h,x,y+h,rr);
+  ctx.arcTo(x,y+h,x,y,rr);
+  ctx.arcTo(x,y,x+w,y,rr);
+  ctx.closePath();
+}
+
+function drawPlatform(p){
+  const r=8;
+  let base='#2c7a4b', top='#4caf6e';
+  if(p.type==='mobile'){ base='#2a5a9e'; top='#4c8bd6'; }
+  if(p.type==='trampoline'){ base='#7c2c7a'; top='#c45bc1'; }
+  if(p.type==='break'){ base='#8b5e3c'; top='#b37a4c'; }
+  ctx.fillStyle=base; drawRoundRect(p.x,p.y,p.w,p.h,r); ctx.fill();
+  ctx.fillStyle=top;  drawRoundRect(p.x+2,p.y+2,p.w-4,p.h-6,r-4); ctx.fill();
+  if(p.type==='break'){
+    ctx.strokeStyle='rgba(0,0,0,.35)'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(p.x+6,p.y+3); ctx.lineTo(p.x+p.w*0.5,p.y+10); ctx.lineTo(p.x+p.w-6,p.y+3); ctx.stroke();
+  }
+}
+
+function drawItem(it){
+  if(it.type==='feather'){
+    ctx.save(); ctx.translate(it.x+10,it.y+10); ctx.rotate(-0.2);
+    ctx.fillStyle='#ffd166'; ctx.beginPath(); ctx.ellipse(0,0,9,6,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#ffb703'; ctx.beginPath(); ctx.ellipse(-2,1,6,4,0,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  } else if(it.type==='rocket'){
+    ctx.save(); ctx.translate(it.x+10, it.y+12);
+    ctx.fillStyle='#e63946'; ctx.beginPath(); ctx.ellipse(0,0,9,12,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#d00000'; ctx.beginPath(); ctx.moveTo(0,-12); ctx.lineTo(6,-4); ctx.lineTo(-6,-4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(0,-2,3,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawMonster(m){
+  ctx.save(); ctx.translate(m.x+m.w/2,m.y+m.h/2);
+  const t=performance.now()/300; ctx.scale(1,1+Math.sin(t*2)*0.03);
+  ctx.fillStyle='#7e57c2'; ctx.beginPath(); ctx.ellipse(0,0,m.w/2,m.h/2,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(-6,-3,4,0,Math.PI*2); ctx.arc(6,-3,4,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#111'; ctx.beginPath(); ctx.arc(-6,-3,2,0,Math.PI*2); ctx.arc(6,-3,2,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawChicken(pl){
+  const {x,y,w,h}=pl;
+  ctx.save(); ctx.translate(x+w/2, y+h/2);
+
+  // inclinaison en fonction de la vitesse
+  const tilt = Math.atan2(pl.vy, 50)*0.15;
+  pl.wing += 0.25 + Math.abs(pl.vx)*0.02;
+  pl.blinkT -= 16;
+  if(pl.blinkT<=0){ pl.eyeClosed=!pl.eyeClosed; pl.blinkT = pl.eyeClosed? 120 : rand(1200,2200); }
+
+  ctx.rotate(tilt);
+  ctx.lineWidth=2; ctx.strokeStyle='#222';
+
+  // Corps
+  let grad = ctx.createLinearGradient(-w/2,0,w/2,0);
+  grad.addColorStop(0,'#fffaf0'); grad.addColorStop(1,'#f5f5f5');
+  ctx.fillStyle=grad;
+  ctx.beginPath(); ctx.ellipse(0,6,18,14,0,0,Math.PI*2); ctx.fill(); ctx.stroke();
+
+  // Aile gauche (battement)
+  ctx.save(); ctx.translate(-6,6); ctx.rotate(-0.6+Math.sin(pl.wing)*0.25);
+  ctx.fillStyle='#ececec'; ctx.beginPath(); ctx.ellipse(0,0,9,7,0,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+
+  // Tête
+  ctx.save(); ctx.translate(12,-2 + Math.sin(performance.now()/300*1.7)*1.2);
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(0,0,9,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  // Bec
+  ctx.fillStyle='#ffb703'; ctx.beginPath(); ctx.moveTo(8,0); ctx.lineTo(16,3); ctx.lineTo(8,5); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // Crête
+  ctx.fillStyle='#e63946'; ctx.beginPath(); ctx.arc(-4,-8,3,0,Math.PI*2); ctx.arc(0,-10,3,0,Math.PI*2); ctx.arc(4,-8,3,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  // Œil
+  if(pl.eyeClosed){ ctx.strokeStyle='#111'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(2,-2); ctx.lineTo(6,-2); ctx.stroke(); }
+  else{ ctx.fillStyle='#111'; ctx.beginPath(); ctx.arc(4,-2,2,0,Math.PI*2); ctx.fill(); }
+  ctx.restore();
+
+  // Pattes
+  ctx.strokeStyle='#ffb703'; ctx.lineWidth=2;
+  ctx.beginPath();
+  ctx.moveTo(-4,16); ctx.lineTo(-4,22); ctx.lineTo(-8,26);
+  ctx.moveTo(4,16);  ctx.lineTo(4,22);  ctx.lineTo(8,26);
+  ctx.stroke();
+
+  // flamme si fusée active
+  if(player.boostMs>0 && player.boostMult>2){
+    ctx.fillStyle='#ffb703'; ctx.beginPath(); ctx.ellipse(0, h/2-4, 3,6, 0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#fb8500'; ctx.beginPath(); ctx.ellipse(0, h/2, 2,5, 0,0,Math.PI*2); ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+/* ===== Loop ===== */
+function loop(t){
+  if(!running) {
+    // overlay
+    ctx.fillStyle='rgba(0,0,0,.45)'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='#fff'; ctx.font='700 26px system-ui'; ctx.textAlign='center';
+    ctx.fillText('Perdu !', canvas.width/2, canvas.height/2 - 10);
+    ctx.font='600 16px system-ui'; ctx.fillText('Appuie sur REJOUER', canvas.width/2, canvas.height/2 + 18);
+    return;
+  }
+  const dt = t - last; last = t;
+  if(paused){ return; }
+
+  // Update
+  update(dt);
+
+  // Render
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.shadowColor='rgba(0,0,0,.2)'; ctx.shadowBlur=12; ctx.shadowOffsetY=4;
+
+  for(const p of platforms) drawPlatform(p);
+  for(const it of items) drawItem(it);
+  for(const m of monsters) drawMonster(m);
+  drawChicken(player);
+
+  requestAnimationFrame(loop);
+}
+
+/* ===== Start ===== */
+reset();
+
+/* Prevent page scroll on canvas touches */
+['touchstart','touchmove'].forEach(ev=>canvas.addEventListener(ev, e=>e.preventDefault(), {passive:false}));
+</script>
+</body>
+</html>
